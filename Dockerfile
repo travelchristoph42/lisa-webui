@@ -139,6 +139,19 @@ COPY --chown=root:root . /apptoo
 ARG HERMES_VERSION=unknown
 RUN echo "__version__ = '${HERMES_VERSION}'" > /apptoo/api/_version.py
 
+# ── Coolify / Variante A: Hermes-Agent-Quellcode ins Image ──────────────────
+# Upstream (Ein-Container) mountet den Agent-Code vom Host via HERMES_AGENT_DIR.
+# In Coolify ist kein Host-Mount möglich, deshalb klonen wir den Agent-Fork
+# direkt ins Image. Docker seedet daraus beim ersten Start das Named Volume
+# unter /home/hermeswebui/.hermes.
+ARG HERMES_AGENT_REPO="https://github.com/travelchristoph42/hermes-agent.git"
+ARG HERMES_AGENT_REF="main"
+RUN git config --global --add safe.directory '*' \
+    && git clone --depth 1 --branch "${HERMES_AGENT_REF}" "${HERMES_AGENT_REPO}" \
+         /home/hermeswebui/.hermes/hermes-agent \
+    && rm -rf /home/hermeswebui/.hermes/hermes-agent/.git \
+    && chown -R hermeswebui:hermeswebui /home/hermeswebui/.hermes
+
 # Default to binding all interfaces (required for container networking)
 ENV HERMES_WEBUI_HOST=0.0.0.0
 ENV HERMES_WEBUI_PORT=8787

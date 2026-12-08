@@ -1,0 +1,42 @@
+# LISA - Matika Hermes WebUI auf Coolify (parallel zu ALFRED)
+# Variante A: EIN Container (WebUI + Agent), Agent-Code im Image.
+# Coolify-konform: Named Volumes (keine Host-Bind-Mounts), kein container_name,
+# expose statt ports, keine ${VAR}-Platzhalter ohne Wert.
+services:
+  lisa:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      - WANTED_UID=1000
+      - WANTED_GID=1000
+      - HERMES_HOME=/home/hermeswebui/.hermes
+      - HERMES_WEBUI_STATE_DIR=/home/hermeswebui/.hermes/webui
+      - HERMES_WEBUI_AGENT_DIR=/home/hermeswebui/.hermes/hermes-agent
+      - HERMES_WORKSPACE=/workspace
+      - HERMES_WEBUI_HOST=0.0.0.0
+      - HERMES_WEBUI_PORT=8787
+      - HERMES_WEBUI_PASSWORD=yCTdROOVMNdUA3ZbMge_5t9C
+      # White-Label-Branding (Matika) - Runtime gewinnt ueber Image-Defaults
+      - NEXT_PUBLIC_APP_NAME=Matika AI Assistant
+      - NEXT_PUBLIC_COMPANY_NAME=Matika
+      - NEXT_PUBLIC_LOGO=static/matika-logo.png
+      - NEXT_PUBLIC_FAVICON=static/favicon-matika.png
+      - NEXT_PUBLIC_PRIMARY_COLOR=#006eb3
+      - NEXT_PUBLIC_PRIMARY_COLOR_DARK=#00908d
+      - NEXT_PUBLIC_TAGLINE=Selbstgehosteter KI-Assistent
+    volumes:
+      - lisa-home:/home/hermeswebui/.hermes
+      - lisa-workspace:/workspace
+    expose:
+      - "8787"
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: "2.0"
+
+volumes:
+  lisa-home:
+  lisa-workspace:
