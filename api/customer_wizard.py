@@ -530,6 +530,9 @@ def inspect_installed_components() -> dict[str, Any]:
 
 def get_service_status(service_id: str, probe: bool = False) -> dict[str, Any]:
     """Inspect and optionally probe a specific service connector."""
+    if service_id not in allowed_connector_ids():
+        return {"id": service_id, "status": "unsupported", "supported": False,
+                "error": "Connector not enabled in this deployment"}
     spec = SERVICE_CONNECTORS.get(service_id)
     if not spec:
         return {"id": service_id, "status": "unsupported", "error": f"Unknown service: {service_id}"}
@@ -1075,6 +1078,8 @@ def probe_service_connection(service_id: str, env_values: dict[str, str]) -> dic
 
 def configure_service(service_id: str, env_vars: dict[str, str], files: dict[str, str] | None = None) -> dict[str, Any]:
     """Save service credentials (env vars and/or uploaded files) and probe connection immediately."""
+    if service_id not in allowed_connector_ids():
+        raise ValueError(f"Connector not enabled in this deployment: {service_id}")
     spec = SERVICE_CONNECTORS.get(service_id)
     if not spec:
         raise ValueError(f"Unknown service: {service_id}")
@@ -1214,6 +1219,33 @@ def configure_service(service_id: str, env_vars: dict[str, str], files: dict[str
 
 # ── Capability Evaluation ────────────────────────────────────────────────────
 
+# ── Per-deployment feature gating (Matika) ─────────────────────────────────
+# Ship a customer instance that only OFFERS a subset of capabilities and
+# connectors. Unset -> everything is offered (default, backward compatible).
+#   LISA_ENABLED_CAPABILITIES=company_knowledge,email_assistant,daily_briefing
+#   LISA_ENABLED_CONNECTORS=google_workspace,telegram,onyx
+_FEATURE_ENV_CAPABILITIES = "LISA_ENABLED_CAPABILITIES"
+_FEATURE_ENV_CONNECTORS = "LISA_ENABLED_CONNECTORS"
+
+
+def _feature_allowlist(env_name: str, universe) -> list[str]:
+    raw = (os.environ.get(env_name) or "").strip()
+    if not raw:
+        return list(universe)
+    allow = {p.strip() for p in raw.split(",") if p.strip()}
+    return [key for key in universe if key in allow]
+
+
+def allowed_capability_ids() -> list[str]:
+    """Capabilities offered by this deployment, in registry order."""
+    return _feature_allowlist(_FEATURE_ENV_CAPABILITIES, CAPABILITY_REGISTRY.keys())
+
+
+def allowed_connector_ids() -> list[str]:
+    """Service connectors offered by this deployment, in registry order."""
+    return _feature_allowlist(_FEATURE_ENV_CONNECTORS, SERVICE_CONNECTORS.keys())
+
+
 def evaluate_capabilities(selected_ids: list[str] | None = None) -> list[dict[str, Any]]:
     """Evaluate each capability in CAPABILITY_REGISTRY against installed components.
     
@@ -1229,7 +1261,8 @@ def evaluate_capabilities(selected_ids: list[str] | None = None) -> list[dict[st
     selected_set = set(selected_ids or [])
 
     results = []
-    for cap_id, spec in CAPABILITY_REGISTRY.items():
+    for cap_id in allowed_capability_ids():
+        spec = CAPABILITY_REGISTRY[cap_id]
         req_integrations = spec.get("required_integrations", [])
         logic = spec.get("integration_logic", "all")
 
@@ -1812,12 +1845,14 @@ def get_customer_wizard_status() -> dict[str, Any]:
     }
 
     # Step C capabilities
-    selected_caps = saved_state.get("capabilities", ["company_knowledge", "email_assistant", "calendar_assistant", "task_assistant", "daily_briefing"])
+    _allowed_caps = allowed_capability_ids()
+    _default_caps = [c for c in ["company_knowledge", "email_assistant", "calendar_assistant", "task_assistant", "daily_briefing"] if c in _allowed_caps]
+    selected_caps = [c for c in saved_state.get("capabilities", _default_caps) if c in _allowed_caps]
     capabilities = evaluate_capabilities(selected_caps)
 
     # Step D connectors
     services = []
-    for s_id in SERVICE_CONNECTORS.keys():
+    for s_id in allowed_connector_ids():
         s_status = get_service_status(s_id, probe=False)
         # Redacted env display
         spec = SERVICE_CONNECTORS[s_id]
@@ -2192,8 +2227,9 @@ def apply_wizard_setup() -> dict[str, Any]:
         plugins_entries = {}
         plugins_cfg["entries"] = plugins_entries
 
+    _allowed_caps_apply = set(allowed_capability_ids())
     for cap_id, cap_spec in CAPABILITY_REGISTRY.items():
-        is_selected = cap_id in selected_caps
+        is_selected = cap_id in selected_caps and cap_id in _allowed_caps_apply
         for p_id in cap_spec.get("recommended_plugins", []):
             entry = plugins_entries.setdefault(p_id, {})
             if not isinstance(entry, dict):
