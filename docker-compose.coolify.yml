@@ -18,14 +18,6 @@ services:
       - HERMES_WEBUI_HOST=0.0.0.0
       - HERMES_WEBUI_PORT=8787
       - HERMES_WEBUI_PASSWORD=${HERMES_WEBUI_PASSWORD}
-      # White-Label-Branding (Matika) - Runtime gewinnt ueber Image-Defaults
-      - NEXT_PUBLIC_APP_NAME=Matika AI Assistant
-      - NEXT_PUBLIC_COMPANY_NAME=Matika
-      - NEXT_PUBLIC_LOGO=static/matika-logo.png
-      - NEXT_PUBLIC_FAVICON=static/favicon-matika.png
-      - NEXT_PUBLIC_PRIMARY_COLOR=#006eb3
-      - NEXT_PUBLIC_PRIMARY_COLOR_DARK=#00908d
-      - NEXT_PUBLIC_TAGLINE=Selbstgehosteter KI-Assistent
     volumes:
       - lisa-home:/home/hermeswebui/.hermes
       - lisa-workspace:/workspace
